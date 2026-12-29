@@ -1,0 +1,4 @@
+key                  = "terraform.tfstate"
+workspace_key_prefix = "jmail-note"
+use_lockfile         = true
+encrypt              = true
