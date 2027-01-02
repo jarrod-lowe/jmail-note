@@ -1,0 +1,7 @@
+kind: lambda
+name: register
+description: Tells core what a note is
+memory_mb: 128 # nobody waits for it
+timeout_seconds: 30 # typekit tries three times, over a few seconds
+connections:
+  core: [{ calls: [putManifest], where: { type: note } }]

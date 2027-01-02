@@ -1,0 +1,6 @@
+kind: external-api
+name: core
+description: Core's API, which keeps what each type of message says of itself
+project: jmail-core
+address: api
+openapi: https://github.com/jarrod-lowe/jmail-core/blob/main/rdk-managed/openapi/core.json

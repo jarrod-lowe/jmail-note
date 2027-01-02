@@ -1,0 +1,5 @@
+kind: deploy-tests
+name: smoke
+description: Gives core what a note is after each deployment, and checks that this project may do that only for notes
+connections:
+  core: [{ calls: [putManifest], where: { type: note } }]
