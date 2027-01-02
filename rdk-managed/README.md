@@ -4,7 +4,9 @@ Everything in this directory is deleted and rewritten by `rdk apply`.
 Edit the definitions in `rdk/` instead.
 
 If you have Lambdas, build them before deploying: run
-`go run ./rdk-managed/build` from anywhere in the module. The `build/`
+`go run ./rdk-managed/build` from anywhere in the module. In a repository
+without a `go.mod`, whose tables send events, run
+`go run rdk-managed/build/*.go` in its root instead. The `build/`
 directory holds the program's source files, and is generated too.
 
 ## Environments
@@ -122,6 +124,9 @@ nothing is deployed yet, run `rdk apply --allow-renames`.
   - apply role: `jmail-note-test-rdk-apply`
   - permissions boundary: `jmail-note-test-rdk-boundary`
   - read policy: `jmail-note-test-rdk-read`
+  - deploy policy: `jmail-note-test-rdk-deploy`
+  - web policy: `jmail-note-test-rdk-web`
+  - events policy: `jmail-note-test-rdk-events`
   - bootstrap stack: `jmail-note-test-rdk-bootstrap`
   - path of the roles it deploys: `/rdk/jmail-note/test/`
   - path of its SSM parameters: `/jmail-note/test/`
@@ -271,11 +276,13 @@ results are the same everywhere.
 ### The weekly run
 
 `.github/workflows/rdk-security.yml` runs every week, early on Tuesday in New Zealand, and
-when you start it in the **Actions** tab. rdk owns the file, like `rdk.yml`. It has three
+when you start it in the **Actions** tab. rdk owns the file, like `rdk.yml`. It has four
 jobs:
 
 - `go-vuln` is the check of that name. Vulnerabilities become known with no change to the
   code. With no Go code it passes.
+- `ts-vuln` is the check of that name, for the npm packages of TypeScript apps. With none it
+  passes.
 - `vulnerable-actions` fails if an action that a workflow uses has a known vulnerability,
   which Dependabot's alerts do not see when a hash is pinned. If the action is in a workflow
   of yours, raise it. If it is in one of rdk's files, upgrade rdk. It cannot tell for a hash
@@ -433,7 +440,8 @@ variables and no AWS credentials. The plan and apply hooks see
 number), `RDK_ACCOUNT_NAME` and `RDK_REGION`, and the job's AWS credentials
 are active: the plan role's, which is read-only, in `pre-plan`; the apply
 role's in `pre-apply` and `post-apply`. That one can also change this project's
-and environment's own Lambda functions, log groups, buckets, tables, queues, HTTP APIs and roles, and
+and environment's own Lambda functions, log groups, buckets, vector buckets, tables, queues, HTTP APIs, live updates, event buses, schedules and roles,
+make and delete its secrets, but not read or replace their values, and
 nothing else: a hook that writes, say, an SSM parameter gets `AccessDenied`. So
 does one that creates a role without the environment's IAM path, permissions
 boundary and tags.
@@ -492,7 +500,7 @@ env=<environment>
 
 cd "$(git rev-parse --show-toplevel)/rdk-managed/terraform"
 vars=$(mktemp -d)/deployment.tfvars.json
-jq -e --arg e "$env" '(.repository | split("/")) as $r | {deployment: {account: .environments[$e].account, region: .environments[$e].region, repository: {owner: $r[0], owner_id: .owner_id, name: $r[1], id: .repository_id}}}' "$deployment" >"$vars"
+jq -e --arg e "$env" '(.repository | split("/")) as $r | {deployment: {account: .environments[$e].account, region: .environments[$e].region, alarm_topic: .environments[$e].alarm_topic, repository: {owner: $r[0], owner_id: .owner_id, name: $r[1], id: .repository_id}}}' "$deployment" >"$vars"
 terraform init -lockfile=readonly -reconfigure -backend-config=backend.s3.tfbackend \
   "-backend-config=bucket=$(jq -er --arg e "$env" '.environments[$e].state_bucket' "$deployment")" \
   "-backend-config=region=$(jq -er --arg e "$env" '.environments[$e].region' "$deployment")"

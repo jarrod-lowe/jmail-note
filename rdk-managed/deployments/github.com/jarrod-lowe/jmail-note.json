@@ -20,14 +20,26 @@
     "test": {
       "account": "609788901778",
       "account_name": "jmail",
+      "alarm_topic": "arn:aws:sns:ap-southeast-2:453430506965:Pushover",
       "apply_role_arn": "arn:aws:iam::609788901778:role/jmail-note-test-rdk-apply",
+      "dns_zones": {},
       "plan_role_arn": "arn:aws:iam::609788901778:role/jmail-note-test-rdk-plan",
       "region": "ap-southeast-2",
       "reviewers": [],
       "stack_parameters": {
+        "AlarmTopic": "arn:aws:sns:ap-southeast-2:453430506965:Pushover",
         "ApplyRoleName": "jmail-note-test-rdk-apply",
         "BoundaryPolicyName": "jmail-note-test-rdk-boundary",
+        "CertificateNames": "none.invalid",
+        "DeployPolicyName": "jmail-note-test-rdk-deploy",
+        "DnsNames": "none.invalid",
+        "DnsProofNames": "_none.none.invalid",
+        "DnsReadRoles": "arn:aws:iam::000000000000:role/none",
+        "DnsWriteRoles": "arn:aws:iam::000000000000:role/none",
+        "DnsZoneArns": "arn:aws:route53:::hostedzone/NONE",
+        "DnsZoneIds": "none",
         "Environment": "test",
+        "EventsPolicyName": "jmail-note-test-rdk-events",
         "ParameterPath": "/jmail-note/test/",
         "PlanRoleName": "jmail-note-test-rdk-plan",
         "Project": "jmail-note",
@@ -39,7 +51,8 @@
         "RepositoryOwner": "jarrod-lowe",
         "RepositoryOwnerId": "41766555",
         "RolePath": "/rdk/jmail-note/test/",
-        "StateBucket": "rdk-terraform-state-609788901778-ap-southeast-2-an"
+        "StateBucket": "rdk-terraform-state-609788901778-ap-southeast-2-an",
+        "WebPolicyName": "jmail-note-test-rdk-web"
       },
       "state_bucket": "rdk-terraform-state-609788901778-ap-southeast-2-an"
     }
