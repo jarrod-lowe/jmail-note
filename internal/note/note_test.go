@@ -16,7 +16,7 @@ func TestManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := contract.Manifest{
-		Type: note.Type, ContractVersion: contract.Version, Icon: "pen", Tone: contract.TonePrivate,
+		Type: note.Type, ContractVersion: contract.Version, Icon: contract.IconPen, Tone: contract.TonePrivate,
 		Audience:  contract.AudienceAccount, // core never lets this change
 		Summarise: true,
 		Compose: &contract.Compose{Finish: contract.FinishSave, Fields: []contract.Field{{

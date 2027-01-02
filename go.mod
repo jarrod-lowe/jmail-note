@@ -6,7 +6,7 @@ require (
 	github.com/aws/aws-lambda-go v1.55.1
 	github.com/aws/aws-sdk-go-v2 v1.51.3
 	github.com/aws/aws-sdk-go-v2/config v1.34.4
-	github.com/jarrod-lowe/jmail-core/contract v0.4.0
+	github.com/jarrod-lowe/jmail-core/contract v0.5.0
 	github.com/jarrod-lowe/jmail-core/typekit v0.2.0
 	go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-lambda-go/otellambda v0.73.0
 	go.opentelemetry.io/contrib/instrumentation/github.com/aws/aws-lambda-go/otellambda/xrayconfig v0.73.0
