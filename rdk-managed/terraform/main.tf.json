@@ -22,5 +22,98 @@
         }
       }
     }
+  },
+  "module": {
+    "core": {
+      "address": "api",
+      "names": {
+        "api/arn": "${var.names[\"core\"][\"api/arn\"]}",
+        "api/url": "${var.names[\"core\"][\"api/url\"]}"
+      },
+      "path": "${var.names[\"core\"][\"path\"]}",
+      "project": "jmail-core",
+      "source": "./modules/external-api"
+    },
+    "hourly": {
+      "alarm_topic": "${var.deployment.alarm_topic}",
+      "description": "Has core told again what a note is, each hour",
+      "errors_alarm_name": "${replace(replace(var.names[\"hourly\"][\"errors_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "expression": "cron(0 * * * ? *)",
+      "function_arns": {
+        "register": "${module.register.function_arn}"
+      },
+      "inputs": {
+        "register": "{\"due_at\":\"\u003caws.scheduler.scheduled-time\u003e\",\"schedule\":\"hourly\"}"
+      },
+      "name": "${replace(replace(var.names[\"hourly\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "queue_arns": {},
+      "role_boundary_name": "${var.roles.boundary}",
+      "role_name": "${replace(replace(var.names[\"hourly\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "role_path": "${var.roles.path}",
+      "schedule_names": {
+        "register": "${replace(replace(var.names[\"hourly\"][\"schedule_names/register\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}"
+      },
+      "source": "./modules/schedule",
+      "time_zone": "UTC"
+    },
+    "register": {
+      "alarm_topic": "${var.deployment.alarm_topic}",
+      "connection_values": {
+        "CORE_URL": "${module.core.url}"
+      },
+      "description": "Tells core what a note is",
+      "environment": "${var.environment}",
+      "errors_alarm_name": "${replace(replace(var.names[\"register\"][\"errors_alarm_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "log_group_name": "${replace(replace(var.names[\"register\"][\"log_group_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "memory_mb": 128,
+      "name": "${replace(replace(var.names[\"register\"][\"name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "policy_statements": [
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Allow",
+          "resources": [
+            "${module.core.execution_arn}/$default/PUT/sys/v1/types/note/manifest"
+          ]
+        }
+      ],
+      "role_boundary_name": "${var.roles.boundary}",
+      "role_name": "${replace(replace(var.names[\"register\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "role_path": "${var.roles.path}",
+      "source": "./modules/lambda",
+      "timeout_seconds": 30,
+      "zip_path": "${path.module}/../../.rdk/build/register.zip"
+    },
+    "smoke": {
+      "environment": "${var.environment.name}",
+      "policy_statements": [
+        {
+          "actions": [
+            "execute-api:Invoke"
+          ],
+          "effect": "Allow",
+          "resources": [
+            "${module.core.execution_arn}/$default/PUT/sys/v1/types/note/manifest"
+          ]
+        }
+      ],
+      "repository": "${var.deployment.repository}",
+      "role_boundary_name": "${var.roles.boundary}",
+      "role_name": "${replace(replace(var.names[\"smoke\"][\"role_name\"], \"{account}\", var.deployment.account), \"{region}\", var.deployment.region)}",
+      "role_path": "${var.roles.path}",
+      "source": "./modules/deploy-tests",
+      "values": {
+        "RDK_API_CORE_URL": "${module.core.url}"
+      }
+    }
+  },
+  "output": {
+    "rdk_deploy_tests": {
+      "description": "For rdk's pipeline, which runs these tests after the deployment: for each definition, the role to use and the environment variables.",
+      "value": {
+        "smoke": "${module.smoke.tests}"
+      }
+    }
   }
 }

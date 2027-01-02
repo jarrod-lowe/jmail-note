@@ -1,0 +1,7 @@
+kind: schedule
+name: hourly
+description: Has core told again what a note is, each hour
+every: 1 hour
+connections:
+  # A run that fails three times is lost, and sets off the alarm. The next one does the same again.
+  register: [{}]

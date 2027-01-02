@@ -1,0 +1,21 @@
+{
+  "type": "note",
+  "contractVersion": 1,
+  "icon": "pen",
+  "tone": "private",
+  "audience": "account",
+  "summarise": true,
+  "compose": {
+    "finish": "save",
+    "fields": [{ "field": "text", "kind": "text", "required": true, "formats": ["text/plain"] }]
+  },
+  "words": {
+    "en": {
+      "name": "Note",
+      "count": "{count, plural, one {# note} other {# notes}}",
+      "create": "Write a note",
+      "finish": "Save note",
+      "field.text": "Note"
+    }
+  }
+}

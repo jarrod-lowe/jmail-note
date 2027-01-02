@@ -4,7 +4,9 @@ Everything in this directory is deleted and rewritten by `rdk apply`.
 Edit the definitions in `rdk/` instead.
 
 If you have Lambdas, build them before deploying: run
-`go run ./rdk-managed/build` from anywhere in the module. The `build/`
+`go run ./rdk-managed/build` from anywhere in the module. In a repository
+without a `go.mod`, whose tables send events, run
+`go run rdk-managed/build/*.go` in its root instead. The `build/`
 directory holds the program's source files, and is generated too.
 
 ## Environments
@@ -115,6 +117,23 @@ The project's name is in all of them, and AWS cannot rename anything. So `rdk ap
 to change it, or an environment's account, region or state prefix, after the first apply. If
 nothing is deployed yet, run `rdk apply --allow-renames`.
 
+### core
+
+Another project makes these, under the names that this project's naming policy gives them.
+
+- test
+  - path of all that jmail-core publishes: `/published/test/jmail-core/`
+  - api/arn: `/published/test/jmail-core/api/arn`
+  - api/url: `/published/test/jmail-core/api/url`
+
+### hourly
+
+- test
+  - schedule group: `jmail-note-test-hourly`
+  - scheduler role: `jmail-note-test-hourly`
+  - alarm for failed starts: `jmail-note-test-hourly-errors`
+  - schedule for register: `jmail-note-test-hourly-register`
+
 ### rdk
 
 - test
@@ -122,11 +141,78 @@ nothing is deployed yet, run `rdk apply --allow-renames`.
   - apply role: `jmail-note-test-rdk-apply`
   - permissions boundary: `jmail-note-test-rdk-boundary`
   - read policy: `jmail-note-test-rdk-read`
+  - deploy policy: `jmail-note-test-rdk-deploy`
+  - web policy: `jmail-note-test-rdk-web`
+  - events policy: `jmail-note-test-rdk-events`
   - bootstrap stack: `jmail-note-test-rdk-bootstrap`
   - path of the roles it deploys: `/rdk/jmail-note/test/`
   - path of its SSM parameters: `/jmail-note/test/`
   - path of the addresses that projects publish for each other: `/published/test/`
   - path of the addresses that it publishes: `/published/test/jmail-note/`
+
+### register
+
+- test
+  - function: `jmail-note-test-register`
+  - execution role: `jmail-note-test-register`
+  - log group: `/jmail-note/test/register`
+  - alarm for errors: `jmail-note-test-register-errors`
+
+### smoke
+
+- test
+  - role: `jmail-note-test-smoke`
+
+## Alarms
+
+rdk makes these by itself, in every environment:
+
+- A queue with a function has one for messages that were set aside (`alarm.set_aside` is how many), one
+  for a message that waits too long (`alarm.oldest_minutes`), and one for a queue that is stopped, which has
+  no limit to set: it goes off when nothing has asked for messages for 10 minutes, or for 5 minutes more than the
+  function's timeout if that is longer.
+- A function has one for runs that crash, run out of time or return an error to AWS
+  (`alarm.errors` is how many in 5 minutes). An error of your code behind an API or a queue is none of
+  those: the API's alarm, or the queue's, is about that.
+- An API has one for its answers in the 500s (`alarm.errors` is how many in 5 minutes).
+- A schedule has one for starts that AWS could not make (`alarm.errors` is how many in 5 minutes). What a
+  function or a queue then does with the run has the alarm of that.
+- A CDN has one for its answers in the 500s (`alarm.errors` is how many within 5 minutes). AWS has the numbers
+  of CDNs in one Region only, some minutes late. So a function of rdk's own reads them, once a minute for each CDN,
+  and the alarm goes on for about 15 minutes after the last such answer. If it says INSUFFICIENT_DATA, that
+  function does not answer, and nothing watches the CDN: its log says why. That is a message too. A site that nobody
+  can reach sets nothing off, as it has no visits.
+- A table that sends events has four: for events that no bus took (`alarm.unsent`), for those that wait
+  (`alarm.waiting_minutes`), for a relay that is behind (`alarm.behind_minutes`) and for one that crashes
+  (`alarm.relay_errors`).
+- A queue that gets events from a bus has two: for records of events that did not reach it (`alarm.undelivered`), and for
+  events in 5 minutes that AWS could not leave a record of (`alarm.unrecorded`).
+
+An alarm sends one message when it goes off, and one when it is over, and nothing in between. So it
+says nothing new of a second message that is set aside, until that queue is empty again. When an alarm is
+new it also sends one that says OK. The text of an alarm says what is wrong and where to look, and has names and numbers only.
+
+They go to an SNS topic of your own: the `alarm_topic` of the environment in the deployment file. rdk makes
+none, and "Who gets the alarms" in the `README.md` of each account, in `bootstrap/`, has the commands to make
+one. To get the messages by email, with the ARN of the topic:
+
+```sh
+aws sns subscribe --region <region> --topic-arn <topic> --protocol email --notification-endpoint <address>
+```
+
+AWS sends a link to that address. Do not follow it. Copy the text after `Token=` in it, up to the next
+`&`, and confirm with this, so that nobody who is sent one of the messages can end your subscription:
+
+```sh
+aws sns confirm-subscription --region <region> --topic-arn <topic> --token <token> --authenticate-on-unsubscribe true
+```
+
+Whether alarms send messages: true in every environment (rdk's default).
+
+When each goes off:
+
+- `hourly`: `alarm.errors` is 1 in every environment (rdk's default)
+- `register`: `alarm.errors` is 1 in every environment (rdk's default)
 
 ## Bootstrap
 
@@ -236,6 +322,47 @@ The run says what went wrong, and in which definition. What was already made sta
 production is not started if an earlier environment failed. Correct it in a new pull
 request, and merge that: the deployment carries on from there.
 
+## Tests of a deployment
+
+After the pipeline has deployed an environment, it runs these tests against it, with
+`go test`. If they fail in development or stage, production is not deployed. In production
+they undo nothing, and the run is marked as failed:
+
+- `deploy-tests/smoke/`, of the definition `smoke`
+
+Their files are yours. `rdk apply` writes one for each call that the definition names,
+`<api>_<call>_call_test.go`, and never changes it again:
+
+- **Another call** gets a file of its own, unless you have tests with the same names already.
+- **A call that you no longer name** leaves its file, which then does not compile. `rdk apply`
+  says which one to delete.
+- **For no tests of a call**, leave only the `package` line in its file. A file that is gone
+  is written again.
+
+For an API of another project there is one more, `<api>_document_test.go`. It compares the
+API's OpenAPI document, in that environment, with the copy in `rdk-fetched/`. It fails if a
+call that the definition names has changed or gone, and writes any other change in the log.
+
+The test of a call that can change something is skipped until you say what it sends. To keep
+a test out of production, ask `deploytest.EnvironmentType(t)`. The rest of the time, such as in
+the code checks, they are all skipped, as there is nothing to test.
+
+The tests' role can make the calls that the definition names, and no others. Only a job of
+this repository, on `main`, in the GitHub environment `rdk-tests-<environment>`, can use it.
+GitHub makes that environment by itself. It needs no reviewers: with some, the tests wait for
+them. The job fails if an address is missing, or if a definition has no tests, or, outside
+production, if all of them were skipped. **Re-run failed jobs** on GitHub runs the tests
+again without another deployment, and then goes on to production.
+
+To run them yourself, against what is deployed now:
+
+```sh
+rdk-managed/pipeline/deploy-tests.sh <environment>
+```
+
+This needs Go, `jq` and the AWS CLI, and uses your own AWS login, which must be for the
+environment's account, be able to read Terraform's state, and be allowed the calls.
+
 ## Code checks
 
 The pipeline checks the code on every pull request, and again on `main`, where
@@ -244,6 +371,9 @@ your definitions: `rdk apply` writes the list, `rdk-managed/pipeline/checks.json
 Those of Go also run whenever git tracks a `go.mod` outside `rdk-managed/`, and
 `terraform` whenever there is a `terraform/` directory. The list is:
 
+- `go-lint`: golangci-lint finds no usual mistakes in the Go code, security among them, and gofmt nothing to change. It needs Go. Your settings: `.golangci.yml`. To accept a finding: `//nolint:<linter> // <reason>` at the end of the line.
+- `go-test`: every Go module that git tracks, outside `testdata` and `vendor`, builds, and its tests pass with the race detector. `go mod tidy` has nothing to change, and the downloaded modules are those in `go.sum`. It needs Go and a C compiler.
+- `go-vuln`: the Go code reaches no known vulnerability, in a dependency or in Go itself, says govulncheck. It needs Go. To accept one for now: a line in `.govulncheck-accept`, below.
 - `hook-check`: your own, `hooks/check`. Until you write one it does nothing.
 - `markdown`: rumdl finds no mistakes in the Markdown files, or in the links in them to files and headings here. Your settings: `.rumdl.toml`. To accept a finding: `<!-- rumdl-disable-next-line MD000 -->` on the line before, and the reason in a comment above that.
 - `secrets`: betterleaks finds no passwords, tokens or private keys in any commit that led to this one. What was removed later counts, as the history still has it. On your computer it also looks in what is not committed. Your settings: `.betterleaks.toml`. To accept a finding: its fingerprint on a line in `.betterleaksignore`, and the reason on the line before, after a `#`.
@@ -268,14 +398,29 @@ has the hash that is there. On your computer they are kept in `~/.cache/rdk/tool
 you can delete at any time. A tool of yours, of another version, is not used, so that the
 results are the same everywhere.
 
+### Vulnerabilities
+
+`go-vuln` can fail with no change to the code, as vulnerabilities become known every day.
+Raise the version of the dependency, or of Go in `go.mod`, as it says. If that is not
+possible yet, accept it with a line in `.govulncheck-accept`, a file of yours in the root:
+its id, the last day that you accept it, and the reason.
+
+```text
+GO-2026-1234 2026-12-31 there is no release with the fix yet
+```
+
+After that day the check fails again. A line without a date or a reason is an error.
+
 ### The weekly run
 
 `.github/workflows/rdk-security.yml` runs every week, early on Tuesday in New Zealand, and
-when you start it in the **Actions** tab. rdk owns the file, like `rdk.yml`. It has three
+when you start it in the **Actions** tab. rdk owns the file, like `rdk.yml`. It has four
 jobs:
 
 - `go-vuln` is the check of that name. Vulnerabilities become known with no change to the
   code. With no Go code it passes.
+- `ts-vuln` is the check of that name, for the npm packages of TypeScript apps. With none it
+  passes.
 - `vulnerable-actions` fails if an action that a workflow uses has a known vulnerability,
   which Dependabot's alerts do not see when a hash is pinned. If the action is in a workflow
   of yours, raise it. If it is in one of rdk's files, upgrade rdk. It cannot tell for a hash
@@ -433,7 +578,8 @@ variables and no AWS credentials. The plan and apply hooks see
 number), `RDK_ACCOUNT_NAME` and `RDK_REGION`, and the job's AWS credentials
 are active: the plan role's, which is read-only, in `pre-plan`; the apply
 role's in `pre-apply` and `post-apply`. That one can also change this project's
-and environment's own Lambda functions, log groups, buckets, tables, queues, HTTP APIs and roles, and
+and environment's own Lambda functions, log groups, buckets, vector buckets, tables, queues, HTTP APIs, live updates, event buses, schedules and roles,
+make and delete its secrets, but not read or replace their values, and
 nothing else: a hook that writes, say, an SSM parameter gets `AccessDenied`. So
 does one that creates a role without the environment's IAM path, permissions
 boundary and tags.
@@ -492,7 +638,7 @@ env=<environment>
 
 cd "$(git rev-parse --show-toplevel)/rdk-managed/terraform"
 vars=$(mktemp -d)/deployment.tfvars.json
-jq -e --arg e "$env" '(.repository | split("/")) as $r | {deployment: {account: .environments[$e].account, region: .environments[$e].region, repository: {owner: $r[0], owner_id: .owner_id, name: $r[1], id: .repository_id}}}' "$deployment" >"$vars"
+jq -e --arg e "$env" '(.repository | split("/")) as $r | {deployment: {account: .environments[$e].account, region: .environments[$e].region, alarm_topic: .environments[$e].alarm_topic, repository: {owner: $r[0], owner_id: .owner_id, name: $r[1], id: .repository_id}}}' "$deployment" >"$vars"
 terraform init -lockfile=readonly -reconfigure -backend-config=backend.s3.tfbackend \
   "-backend-config=bucket=$(jq -er --arg e "$env" '.environments[$e].state_bucket' "$deployment")" \
   "-backend-config=region=$(jq -er --arg e "$env" '.environments[$e].region' "$deployment")"
@@ -505,3 +651,78 @@ When it is done, go back to where you were:
 ```sh
 cd -
 ```
+
+## APIs of other projects
+
+Each deployment reads where the API is from the other project's environment with the same name, in SSM
+Parameter Store. If that is not there, the plan stops, with the names that it looked for. `rdk fetch`
+gets the API's OpenAPI document, and `rdk-fetched/` has the copy that this project was checked with.
+The pipeline's check of a pull request fails if a call that a connection here names has changed since.
+
+### core API
+
+- Description: Core's API, which keeps what each type of message says of itself
+- Project: `jmail-core`
+- Address: `api`
+- OpenAPI document: `https://github.com/jarrod-lowe/jmail-core/blob/main/rdk-managed/openapi/core.json`
+- Copy: `rdk-fetched/core/openapi.json`
+- Connected from: `register`, `smoke`
+
+## Schedules
+
+AWS starts each connection of a schedule separately, at most a minute late. In rare cases a run comes twice, or
+starts while the last one still goes on, so what it starts must bear that.
+
+- **A queue** gets a message. If handling it fails, the queue tries again, and sets it aside at last.
+- **A function** gets a run, with the time that it was due. After an error AWS tries twice more, one and then two
+  minutes later. Then the run is lost, and the function's alarm goes off.
+
+If AWS cannot start something at all, the schedule's alarm goes off. AWS keeps trying for 24 hours if the reason can
+pass, such as a limit. If the role may not start it, that run is lost at once. No alarm tells you of a schedule that is switched off, or that AWS never tried to run.
+
+To stop a schedule at once, disable its schedules in the EventBridge Scheduler console. The next deployment
+switches them on again, so set `enabled: false` as well.
+
+### hourly Schedule
+
+- Description: Has core told again what a note is, each hour
+- Runs: every 1 hour, from midnight UTC
+- Starts: `register`
+- Method: `Hourly`
+
+## Connections
+
+### core (external-api)
+
+Connected from:
+
+- register (lambda)
+  - Settings: `calls: ["putManifest"]`, `where: {"type":"note"}`
+- smoke (deploy-tests)
+  - Settings: `calls: ["putManifest"]`, `where: {"type":"note"}`
+
+### hourly (schedule)
+
+Connects to:
+
+- register (lambda)
+
+### register (lambda)
+
+Connects to:
+
+- core (external-api)
+  - Settings: `calls: ["putManifest"]`, `where: {"type":"note"}`
+  - Receives: `CORE_URL`
+
+Connected from:
+
+- hourly (schedule)
+
+### smoke (deploy-tests)
+
+Connects to:
+
+- core (external-api)
+  - Settings: `calls: ["putManifest"]`, `where: {"type":"note"}`
+  - Receives: `RDK_API_CORE_URL`
